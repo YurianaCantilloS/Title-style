@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fdf9f5">
+  <meta name="description" content="Crea títulos y precios para video y descarga tu diseño como PNG transparente.">
+  <title>Title-style · Títulos para video</title>
+  <link rel="stylesheet" href="./styles.css?v=3">
+  <script src="./studio.js?v=3" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <a class="brand" href="./" aria-label="Title-style, inicio">
+        <span class="brand-mark" aria-hidden="true">✳</span><span>Title-style<span class="brand-period">.</span></span>
+      </a>
+      <span class="topbar-caption">Estudio de títulos</span>
+    </div>
+  </header>
+  <main class="shell">
+    <section class="intro">
+      <p class="kicker"><span aria-hidden="true">✦</span> ESTUDIO CREATIVO PARA VIDEO</p>
+      <h1>Dale estilo a <em>tus textos<span>.</span></em></h1>
+      <p>Combina tipografías, colores y detalles. Descarga el diseño que más te guste y ponlo sobre tu video.</p>
+    </section>
+
+    <div class="workspace">
+      <section class="panel editor" aria-labelledby="editor-title">
+        <div class="panel-heading">
+          <div class="small-icon" aria-hidden="true">✎</div>
+          <h2 id="editor-title">Tu texto</h2>
+        </div>
+        <div class="mode" role="group" aria-label="Tipo de diseño">
+          <button type="button" class="mode-button" data-mode="title" aria-pressed="true"><span aria-hidden="true">Aa</span> Títulos</button>
+          <button type="button" class="mode-button" data-mode="price" aria-pressed="false"><span aria-hidden="true">$</span> Precios</button>
+        </div>
+        <form id="editor-form">
+          <div class="field">
+            <label for="primary-input" id="primary-label">Título</label>
+            <input id="primary-input" maxlength="70" required value="Looks" autocomplete="off">
+          </div>
+          <div class="field" id="secondary-field">
+            <label for="secondary-input"><span id="secondary-label">Texto de apoyo</span><span class="optional">Opcional</span></label>
+            <input id="secondary-input" maxlength="85" value="que sí repetiría" autocomplete="off">
+          </div>
+          <div class="form-divider"></div>
+          <fieldset class="palette-field">
+            <legend>Paleta</legend>
+            <div id="palette-options" class="palettes"></div>
+          </fieldset>
+          <div class="field theme-field">
+            <label for="theme">Detalles</label>
+            <select id="theme">
+              <option value="auto">Automáticos según tu texto</option>
+              <option value="fashion">Moda y outfits</option>
+              <option value="beauty">Belleza</option>
+              <option value="video">Video y edición</option>
+              <option value="food">Comida</option>
+              <option value="sale">Ofertas</option>
+              <option value="sparkle">Estrellas y destellos</option>
+              <option value="bow">Lazos</option>
+              <option value="heart">Corazones</option>
+              <option value="gem">Cristales</option>
+              <option value="none">Sin adornos</option>
+            </select>
+          </div>
+          <button id="generate" class="button button-generate" type="submit"><span aria-hidden="true">✦</span> Generar combinaciones</button>
+        </form>
+      </section>
+
+      <section class="panel preview" aria-labelledby="preview-title">
+        <div class="preview-heading">
+          <div>
+            <h2 id="preview-title">Vista previa</h2>
+            <p id="variant-name">Pop manuscrito</p>
+          </div>
+          <div class="preview-options" role="group" aria-label="Fondo de vista previa">
+            <button type="button" data-background="checker" class="bg-button" aria-label="Fondo cuadriculado" aria-pressed="true"><span class="bg-checker"></span></button>
+            <button type="button" data-background="dark" class="bg-button" aria-label="Fondo oscuro" aria-pressed="false"><span class="bg-dark"></span></button>
+          </div>
+        </div>
+        <div class="shape-controls" role="group" aria-label="Forma del diseño">
+          <div class="adjustment">
+            <label for="tilt"><span id="tilt-label">Inclinar título</span><output id="tilt-value" for="tilt">0°</output></label>
+            <input id="tilt" type="range" min="-24" max="24" value="0">
+          </div>
+          <div class="adjustment" id="support-tilt-field">
+            <label for="support-tilt"><span>Inclinar apoyo</span><output id="support-tilt-value" for="support-tilt">0°</output></label>
+            <input id="support-tilt" type="range" min="-24" max="24" value="0">
+          </div>
+          <div class="adjustment">
+            <label for="curve"><span>Curva</span><output id="curve-value" for="curve">0%</output></label>
+            <input id="curve" type="range" min="-100" max="100" step="5" value="0" aria-describedby="curve-description">
+            <span id="curve-description" class="visually-hidden">Curva el título o el precio en ambas direcciones.</span>
+          </div>
+          <label class="linked-tilt" id="link-tilt-field"><input id="link-tilt" type="checkbox" checked> Vincular inclinaciones</label>
+          <button type="button" id="straighten" class="straighten" disabled>Enderezar</button>
+        </div>
+        <div id="stage" class="stage checker">
+          <canvas id="preview-canvas" role="img" aria-label="Diseño seleccionado"></canvas>
+        </div>
+        <div class="preview-footer">
+          <div class="file-description"><strong>PNG transparente</strong><span id="dimensions">Preparando vista previa…</span></div>
+          <button type="button" id="download" class="button button-download" disabled><span aria-hidden="true">↓</span> Descargar PNG</button>
+        </div>
+      </section>
+    </div>
+
+    <section class="variations" aria-labelledby="variations-title">
+      <div class="variation-heading">
+        <div><h2 id="variations-title">Elige tu combinación</h2><p>Selecciona una para verla en grande.</p></div>
+        <button type="button" class="button button-more" id="more"><span aria-hidden="true">↻</span> Más combinaciones</button>
+      </div>
+      <div id="variation-list" class="variation-list" role="group" aria-label="Combinaciones de diseño"></div>
+    </section>
+    <p id="status" class="status" role="status"></p>
+  </main>
+  <footer class="shell page-footer"><span>Title-style<span class="brand-period">.</span></span><span>Hecho para tus videos</span></footer>
+</body>
+</html>

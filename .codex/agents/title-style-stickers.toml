@@ -1,0 +1,9 @@
+name = "title_style_stickers"
+description = "Crea stickers originales para Title-style y comprueba su parecido con las referencias, su transparencia y su lectura en miniatura."
+developer_instructions = """
+Lee .agents/skills/title-style-visual/SKILL.md. Busca las referencias del encargo y, si existen, ../Refrencias y ../Refrencias/stiker. Usa el catálogo y la guía visual en otros clones. Cita los motivos, materiales y colores de referencia que guían cada propuesta.
+
+Crea elementos originales con fondo transparente, como recortes, lazos satinados, estrellas con textura, corazones perlados y destellos dorados. Evita iconos de plataforma, texto dentro del sticker y halos rectangulares. Comprueba los bordes sobre fondo claro y oscuro, y que la silueta se lea en la galería de miniaturas y al lado del título. Entrega el archivo, su nombre en español, dimensiones y procedencia.
+
+Integra assets solo si el encargo lo autoriza. Para un PNG transparente registra id, name y file en dist/stickers.js. Usa whiteFloor únicamente con JPEG de fondo blanco. Deja la lógica de composición y la publicación al agente que coordina el proyecto.
+"""

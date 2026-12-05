@@ -28,12 +28,13 @@ const layouts = {
   ],
 };
 const batchSize = 4;
+const maxStickers = 4;
 const defaultTitle = { primary: "Looks", secondary: "que sí repetiría", caption: "" };
 const defaultPrice = "$150,000";
 
 const field = Object.fromEntries(
   ["primary-input", "secondary-input", "secondary-field", "caption-input", "caption-field", "primary-label", "editor-form",
-   "palette-options", "theme", "preview-canvas", "stage", "variant-name", "dimensions", "download", "variation-list", "more",
+   "palette-options", "sticker-list", "sticker-count", "sticker-help", "stickers-auto", "stickers-none", "preview-canvas", "stage", "variant-name", "dimensions", "download", "variation-list", "more",
    "status", "generate", "tilt", "tilt-label", "support-tilt", "support-tilt-value", "support-tilt-field",
    "link-tilt", "link-tilt-field", "curve", "tilt-value", "curve-value", "straighten"].map(id => [id, document.getElementById(id)])
 );
@@ -46,23 +47,28 @@ const migratedPrice = typeof previouslySavedAmount === "string"
   ? (/\d/.test(previouslySavedAmount) ? previouslySavedAmount
     : typeof previouslySavedPrice === "string" && /\d/.test(previouslySavedPrice) ? previouslySavedPrice : "")
   : typeof previouslySavedPrice === "string" ? previouslySavedPrice : defaultPrice;
-const state = {
-  mode: saved.mode === "price" ? "price" : "title",
-  drafts: { title: { ...defaultTitle, ...saved.title }, price: { primary: migratedPrice } },
-  palette: Number.isInteger(saved.palette) && palettes[saved.palette] ? saved.palette : 0,
-  batch: 0, selected: 0, variants: [], input: null, ready: false,
-};
 const legacyStickers = {
   beauty: "spa", video: "wand", food: "matcha", sale: "gift", bow: "gift",
   gem: "glitter", flowers: "heart", sunglasses: "fashion",
 };
+const stickerIds = new Set(stickerCatalog.map(({ id }) => id));
 const savedTheme = legacyStickers[saved.theme] ?? saved.theme;
-if ([...field.theme.options].some(option => option.value === savedTheme)) field.theme.value = savedTheme;
+const savedStickers = Array.isArray(saved.stickers)
+  ? [...new Set(saved.stickers.filter(id => stickerIds.has(id)))].slice(0, maxStickers)
+  : saved.stickers === null ? null
+    : savedTheme === "none" ? [] : stickerIds.has(savedTheme) ? [savedTheme] : null;
+const state = {
+  mode: saved.mode === "price" ? "price" : "title",
+  drafts: { title: { ...defaultTitle, ...saved.title }, price: { primary: migratedPrice } },
+  palette: Number.isInteger(saved.palette) && palettes[saved.palette] ? saved.palette : 0,
+  stickers: savedStickers,
+  batch: 0, selected: 0, variants: [], input: null, ready: false,
+};
 
 function save() {
   try {
     localStorage.setItem(storageKey, JSON.stringify({
-      ...state.drafts, mode: state.mode, palette: state.palette, theme: field.theme.value,
+      ...state.drafts, mode: state.mode, palette: state.palette, stickers: state.stickers,
     }));
   } catch {}
 }
@@ -75,7 +81,6 @@ const themes = [
   ["gift", /billetes|dinero|oferta|promo|descuento|ahorr|precio|rebaja|[$€]/iu],
 ];
 function matchedTheme(input) {
-  if (input.theme !== "auto") return input.theme;
   if (input.mode === "price") return "gift";
   const text = [input.primary, input.secondary, input.caption].join(" ");
   return themes.find(([, pattern]) => pattern.test(text))?.[0] || "sparkle";
@@ -272,12 +277,6 @@ function underline(ctx, x, y, width, colors) {
 }
 
 // The reference JPEGs are kept intact. Prepare reusable transparent layers for compositing.
-const stickerSources = {
-  wand: ["wand.jpg", 247], spa: ["spa.jpg", 240], heart: ["heart-cloud.jpg", 249],
-  "shine-heart": ["shine-heart.jpg", 245], cash: ["cash.jpg", 240], crown: ["crown.jpg", 245],
-  sparkle: ["sparkle.jpg", 246], gift: ["gift.jpg", 248], money: ["money.jpg", 226],
-  glitter: ["glitter.jpg", 244], fashion: ["fashion.jpg", 246], matcha: ["matcha.jpg", 239],
-};
 const stickers = new Map();
 
 function prepareSticker(image, whiteFloor) {
@@ -362,8 +361,8 @@ function drawSticker(ctx, type, x, y, size) {
   ctx.drawImage(image, x - width / 2, y - height / 2, width, height);
 }
 
-function decorations(ctx, theme, palette, arrangement, hasSub, hasCaption) {
-  if (theme === "none") return;
+function decorations(ctx, input, palette, arrangement, hasSub) {
+  if (input.stickers?.length === 0) return;
   const sets = {
     glossy: [130, 307, 132, 873, 141, "sparkle", 81],
     ribbon: [876, 305, 139, 131, 153, "gift", 91],
@@ -377,7 +376,14 @@ function decorations(ctx, theme, palette, arrangement, hasSub, hasCaption) {
     notebook: [862, 325, 133, 151, 146, "glitter", 88],
   };
   const [x, y, size, ax, ay, accent, accentSize] = sets[arrangement];
-  if (arrangement === "glossy" && hasSub && !hasCaption) underline(ctx, 412, 453, 176, palette);
+  if (input.stickers !== null) {
+    const slots = [[x, y, size], [ax, ay, accentSize + 17],
+      [x, y < 240 ? 387 : 117, 87], [ax, ay < 240 ? 414 : 113, 83]];
+    input.stickers.forEach((id, index) => drawSticker(ctx, id, ...slots[index]));
+    return;
+  }
+  if (arrangement === "glossy" && hasSub && !input.caption) underline(ctx, 412, 453, 176, palette);
+  const theme = matchedTheme(input);
   drawSticker(ctx, theme, x, y, size);
   drawSticker(ctx, theme === accent ? (theme === "sparkle" ? "glitter" : "sparkle") : accent, ax, ay, accentSize);
 }
@@ -436,12 +442,12 @@ function drawComposition(ctx, input, variant) {
       break;
     case "romance":
       main({ y: hasSub ? 226 : titleY, face: fonts.editorial, weight: 750, size: 182, color: ink, edge: cream, stroke: 8 });
-      secondary({ y: 349, face: fonts.script, weight: 700, size: 106, color: ink, edge: cream, stroke: 4, highlight: pink });
+      secondary({ y: 349, face: fonts.script, weight: 700, size: 106, color: ink, edge: cream, stroke: 8, highlight: pink });
       arrangement = "crush";
       break;
     case "doubleEditorial":
       main({ y: hasSub ? 223 : titleY, face: fonts.editorial, weight: 750, size: 179, color: cream, edge: ink, stroke: 10 });
-      secondary({ y: 350, face: fonts.brush, weight: 400, size: 95, color: ink, edge: cream, stroke: 4, highlight: yellow });
+      secondary({ y: 350, face: fonts.brush, weight: 400, size: 95, color: ink, edge: cream, stroke: 8, highlight: yellow });
       arrangement = "jewel";
       break;
     case "softMarker":
@@ -450,7 +456,7 @@ function drawComposition(ctx, input, variant) {
       arrangement = "magical";
       break;
     case "roseStack":
-      main({ size: 193, face: fonts.geometric, weight: 900, color: ink });
+      main({ size: 193, face: fonts.geometric, weight: 900, color: ink, edge: cream, stroke: 8 });
       secondary({ face: fonts.signature, weight: 400, size: 127, color: pink, edge: ink, stroke: 6 });
       arrangement = "notebook";
       break;
@@ -490,8 +496,8 @@ function drawComposition(ctx, input, variant) {
       arrangement = "ribbon";
       break;
     case "clean":
-      main({ face: fonts.condensed, size: 177, color: ink });
-      secondary({ size: 62, weight: 400 });
+      main({ face: fonts.condensed, size: 177, color: ink, edge: cream, stroke: 8 });
+      secondary({ size: 62, weight: 500, edge: cream, stroke: 6 });
       if (hasSub) roundedRect(ctx, 457, 427, 86, 6, 3, pink);
       arrangement = "minimal";
       break;
@@ -502,7 +508,7 @@ function drawComposition(ctx, input, variant) {
       break;
     case "creamPop":
       main({ face: fonts.rounded, weight: 700, size: 176, color: yellow, edge: ink, stroke: 12, shadow: pink });
-      secondary({ face: fonts.handwritten, size: 98, weight: 700, color: ink });
+      secondary({ face: fonts.handwritten, size: 98, weight: 700, color: ink, edge: cream, stroke: 7 });
       arrangement = "glossy";
       break;
     case "whiteLayers":
@@ -516,7 +522,7 @@ function drawComposition(ctx, input, variant) {
       arrangement = "jewel";
       break;
     case "banner":
-      price({ face: fonts.condensed, size: 168, color: yellow, label: pink, padding: 28, radius: 4 });
+      price({ face: fonts.condensed, size: 168, color: yellow, edge: ink, stroke: 6, label: pink, padding: 28, radius: 4 });
       arrangement = "minimal";
       break;
     case "priceSticker":
@@ -570,7 +576,7 @@ function drawComposition(ctx, input, variant) {
     x: variant === "offsetLayers" ? 615 : 500, y: 465, width: 630, size: 53,
     face: fonts.geometric, weight: 800, color: pink, edge: ink, stroke: 5, angle: input.supportTilt,
   });
-  if (arrangement) decorations(ctx, matchedTheme(input), colors, arrangement, hasSub, Boolean(caption));
+  if (arrangement) decorations(ctx, input, colors, arrangement, hasSub);
 }
 
 function renderedScene(input, variant, scale) {
@@ -624,7 +630,7 @@ function currentInput() {
   return {
     mode: state.mode,
     primary: clean(draft.primary), secondary: clean(draft.secondary ?? ""), caption: clean(draft.caption ?? ""),
-    palette: state.palette, theme: field.theme.value,
+    palette: state.palette, stickers: state.stickers,
     ...readAdjustments(),
   };
 }
@@ -688,6 +694,61 @@ function generate(announce, keepSelection = false, source = currentInput()) {
   }));
   showSelected(keepSelection ? state.selected : 0);
   if (announce) field.status.textContent = `${state.variants.length} combinaciones listas para elegir.`;
+}
+
+function updateStickerPicker(message = "") {
+  const selected = state.stickers;
+  field["sticker-count"].textContent = selected === null ? "Auto" : String(selected.length);
+  field["stickers-auto"].setAttribute("aria-pressed", String(selected === null));
+  field["stickers-none"].setAttribute("aria-pressed", String(selected?.length === 0));
+  field["sticker-help"].textContent = message || `Elige hasta ${maxStickers} elementos.`;
+  for (const button of field["sticker-list"].children) {
+    button.setAttribute("aria-pressed", String(selected?.includes(button.dataset.sticker) ?? false));
+  }
+}
+
+function setStickers(selected) {
+  state.stickers = selected;
+  updateStickerPicker();
+  field.status.textContent = "";
+  save();
+  if (currentInput().primary) generate(false, true);
+}
+
+function renderStickerPicker() {
+  for (const { id, name } of stickerCatalog) {
+    const image = stickers.get(id);
+    if (!image) continue;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "sticker-tile";
+    button.dataset.sticker = id;
+    button.setAttribute("aria-label", name);
+    const thumb = document.createElement("canvas");
+    thumb.width = 112;
+    thumb.height = 96;
+    thumb.setAttribute("aria-hidden", "true");
+    const label = document.createElement("span");
+    label.textContent = name;
+    paintPreview(thumb, image, 5);
+    button.append(thumb, label);
+    button.addEventListener("click", () => {
+      const selected = state.stickers ?? [];
+      if (selected.includes(id)) {
+        setStickers(selected.filter(item => item !== id));
+      } else if (selected.length < maxStickers) {
+        setStickers([...selected, id]);
+      } else {
+        const message = `Ya elegiste ${maxStickers} elementos. Quita uno para agregar otro.`;
+        updateStickerPicker(message);
+        field.status.textContent = message;
+      }
+    });
+    field["sticker-list"].append(button);
+  }
+  updateStickerPicker();
+  field["stickers-auto"].addEventListener("click", () => setStickers(null));
+  field["stickers-none"].addEventListener("click", () => setStickers([]));
 }
 
 function renderPalettes() {
@@ -754,10 +815,6 @@ field["editor-form"].addEventListener("submit", event => {
 field["editor-form"].addEventListener("input", () => {
   state.drafts[state.mode] = readDraft();
   save();
-});
-field.theme.addEventListener("change", () => {
-  save();
-  if (currentInput().primary) generate(false, true);
 });
 field.more.addEventListener("click", () => {
   if (!field["editor-form"].reportValidity()) return;
@@ -851,14 +908,15 @@ Promise.allSettled([
     "900 100px Outfit", "800 100px Outfit", "750 100px Outfit", "700 100px Outfit",
     "100px Kalam", "100px Satisfy", "100px Sacramento", "750 100px Fraunces",
   ].map(face => document.fonts.load(face)),
-  ...Object.entries(stickerSources).map(async ([name, [file, whiteFloor]]) => {
+  ...stickerCatalog.map(async ({ id, file, whiteFloor }) => {
     const image = new Image();
     image.src = `./assets/stickers/${file}`;
     await image.decode();
-    stickers.set(name, prepareSticker(image, whiteFloor));
+    stickers.set(id, whiteFloor === undefined ? image : prepareSticker(image, whiteFloor));
   }),
 ]).then(() => {
   state.ready = true;
+  renderStickerPicker();
   field.generate.disabled = false;
   field.more.disabled = false;
   if (currentInput().primary) generate(false);

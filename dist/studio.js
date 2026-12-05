@@ -5,11 +5,19 @@ const palettes = [
   { name: "Frambuesa y vainilla", pink: "#ffaccd", yellow: "#ffe59c", ink: "#681a43", cream: "#fff9e7" },
   { name: "Lila y pistacho", pink: "#e0b8f3", yellow: "#edfa9f", ink: "#492d58", cream: "#faf4ff" },
   { name: "Coral y crema", pink: "#ff9b91", yellow: "#fff0af", ink: "#602a34", cream: "#fff7ea" },
+  { name: "Rosa nube", pink: "#f8b1d1", yellow: "#ffedb9", ink: "#542943", cream: "#fffaf4" },
+  { name: "Cereza y rosa", pink: "#ffa4c1", yellow: "#ffc8d9", ink: "#721c3a", cream: "#fff6f9" },
+  { name: "Menta y durazno", pink: "#9de6d1", yellow: "#ffd6ae", ink: "#234d44", cream: "#fff9e9" },
+  { name: "Lavanda y cielo", pink: "#d5b9f6", yellow: "#b7e5ff", ink: "#392765", cream: "#fcf5ff" },
+  { name: "Mandarina y vainilla", pink: "#ffb089", yellow: "#fff1a9", ink: "#5f2c20", cream: "#fffbec" },
+  { name: "Mora y algodón", pink: "#edb1e8", yellow: "#c9d3ff", ink: "#49224a", cream: "#fff5fd" },
 ];
 
 const layouts = {
   title: [
-    ["pop", "Pop manuscrito"], ["layer", "Capas de color"], ["editorial", "Revista rosa"], ["sticker", "Etiqueta pop"],
+    ["offsetLayers", "Capas escalonadas"], ["pop", "Pop manuscrito"], ["scriptMix", "Manuscrito con contraste"], ["editorial", "Revista rosa"],
+    ["bigSmall", "Palabras en capas"], ["markerNote", "Nota de libreta"], ["romance", "Firma romántica"], ["doubleEditorial", "Revista y pincel"],
+    ["softMarker", "Pincel pastel"], ["roseStack", "Titular y firma"], ["layer", "Capas de color"], ["sticker", "Etiqueta pop"],
     ["stack", "Doble impacto"], ["outline", "Blanco con borde"], ["ribbon", "Cinta de color"], ["clean", "Gruesa y sencilla"],
     ["pinkScript", "Manuscrito rosa"], ["creamPop", "Pop de vainilla"], ["whiteLayers", "Capas crema y rosa"], ["softEditorial", "Revista de vainilla"],
   ],
@@ -20,11 +28,11 @@ const layouts = {
   ],
 };
 const batchSize = 4;
-const defaultTitle = { primary: "Looks", secondary: "que sí repetiría" };
+const defaultTitle = { primary: "Looks", secondary: "que sí repetiría", caption: "" };
 const defaultPrice = "$150,000";
 
 const field = Object.fromEntries(
-  ["primary-input", "secondary-input", "secondary-field", "primary-label", "editor-form",
+  ["primary-input", "secondary-input", "secondary-field", "caption-input", "caption-field", "primary-label", "editor-form",
    "palette-options", "theme", "preview-canvas", "stage", "variant-name", "dimensions", "download", "variation-list", "more",
    "status", "generate", "tilt", "tilt-label", "support-tilt", "support-tilt-value", "support-tilt-field",
    "link-tilt", "link-tilt-field", "curve", "tilt-value", "curve-value", "straighten"].map(id => [id, document.getElementById(id)])
@@ -64,13 +72,15 @@ const themes = [
 function matchedTheme(input) {
   if (input.theme !== "auto") return input.theme;
   if (input.mode === "price") return "sale";
-  const text = [input.primary, input.secondary].join(" ");
+  const text = [input.primary, input.secondary, input.caption].join(" ");
   return themes.find(([, pattern]) => pattern.test(text))?.[0] || "sparkle";
 }
 
 function readDraft() {
   const primary = field["primary-input"].value;
-  return state.mode === "price" ? { primary } : { primary, secondary: field["secondary-input"].value };
+  return state.mode === "price" ? { primary } : {
+    primary, secondary: field["secondary-input"].value, caption: field["caption-input"].value,
+  };
 }
 
 function syncMode() {
@@ -87,15 +97,19 @@ function syncMode() {
   readAdjustments();
   field["secondary-field"].hidden = isPrice;
   field["secondary-input"].disabled = isPrice;
+  field["caption-field"].hidden = isPrice;
+  field["caption-input"].disabled = isPrice;
   field["primary-input"].maxLength = isPrice ? 28 : 70;
   field["primary-input"].placeholder = isPrice ? "Ej. $46,000" : "Ej. Looks";
   field["secondary-input"].placeholder = "Ej. que sí repetiría";
   const draft = state.drafts[state.mode];
   field["primary-input"].value = draft.primary;
   field["secondary-input"].value = draft.secondary ?? "";
+  field["caption-input"].value = draft.caption ?? "";
+  if (!isPrice && draft.caption) field["caption-field"].open = true;
 }
 
-function fitText(ctx, value, width, maxSize, face, weight, maxLines) {
+function fitText(ctx, value, width, maxSize, face, weight, maxLines, maxHeight) {
   const words = value.split(/\s+/);
   const result = (size, allowWrap) => {
     ctx.font = `${weight} ${size}px ${face}`;
@@ -126,7 +140,7 @@ function fitText(ctx, value, width, maxSize, face, weight, maxLines) {
     const ascent = Math.max(...bounds.map(metric => metric.actualBoundingBoxAscent));
     const descent = Math.max(...bounds.map(metric => metric.actualBoundingBoxDescent));
     const height = ascent + descent + (bounds.length - 1) * size;
-    if (height <= 178) return layout;
+    if (height <= maxHeight) return layout;
   }
   return result(9, false);
 }
@@ -160,13 +174,13 @@ function curvedText(ctx, paint, width, height, bend) {
 
 function lettering(ctx, text, {
   x = 500, y = 0, width = 720, size = 160, face = "Ronda, sans-serif", weight = 400,
-  color, edge, stroke = 0, shadow, angle = 0, curve = 0, lines = 1, label, padding = 20, radius = 16,
+  color, edge, stroke = 0, shadow, angle = 0, curve = 0, lines = 1, maxHeight = 178, label, padding = 20, radius = 16,
 }) {
   if (!text) return;
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle * Math.PI / 180);
-  const layout = fitText(ctx, text, width, size, face, weight, lines);
+  const layout = fitText(ctx, text, width, size, face, weight, lines, maxHeight);
   ctx.font = layout.font;
   const gap = layout.size * (face.startsWith("Caveat") ? 1.03 : 0.94);
   const metrics = layout.lines.map(line => ctx.measureText(line));
@@ -251,10 +265,17 @@ function underline(ctx, x, y, width, colors) {
   ctx.restore();
 }
 
-const stickerNames = ["fashion", "beauty", "video", "food", "sale", "sparkle", "bow", "heart", "gem", "star"];
+const stickerNames = [
+  "fashion", "beauty", "video", "food", "sale", "sparkle", "bow", "heart", "gem", "star",
+  "shine-heart", "wand", "money", "flowers", "sunglasses",
+];
 const stickers = new Map();
 
 function drawSticker(ctx, type, x, y, size) {
+  if (type === "glitter") {
+    drawGlitterStars(ctx, x, y, size);
+    return;
+  }
   const image = stickers.get(type);
   if (!image) {
     sparkle(ctx, x, y, size * .3, "#ed78b4");
@@ -268,7 +289,41 @@ function drawSticker(ctx, type, x, y, size) {
   ctx.restore();
 }
 
-function decorations(ctx, theme, palette, arrangement, hasSub) {
+function drawGlitterStars(ctx, x, y, size) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(size / 100, size / 100);
+  const gradient = ctx.createLinearGradient(-30, -22, 34, 45);
+  gradient.addColorStop(0, "#ffdaf1");
+  gradient.addColorStop(.43, "#f89fc7");
+  gradient.addColorStop(.58, "#ffe9f4");
+  gradient.addColorStop(1, "#d66fa4");
+  const points = [[4, 17, 26, .2], [-21, -19, 17, -.13], [26, -23, 12, .26]];
+  for (const [sx, sy, radius, turn] of points) {
+    ctx.beginPath();
+    for (let point = 0; point < 10; point++) {
+      const angle = -Math.PI / 2 + turn + point * Math.PI / 5;
+      const r = point % 2 === 0 ? radius : radius * .47;
+      const px = sx + Math.cos(angle) * r;
+      const py = sy + Math.sin(angle) * r;
+      if (point === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "#a95384";
+    ctx.lineWidth = 2.5;
+    ctx.fillStyle = gradient;
+    ctx.fill();
+    ctx.stroke();
+    sparkle(ctx, sx + 2, sy - 2, radius * .3, "#fff3f9");
+  }
+  sparkle(ctx, -34, 12, 7, "#ed85bd");
+  sparkle(ctx, 27, 35, 8, "#fff0ae");
+  ctx.restore();
+}
+
+function decorations(ctx, theme, palette, arrangement, hasSub, hasCaption) {
   if (theme === "none") return;
   const sets = {
     glossy: [126, 309, 118, 875, 160, "sparkle", 72],
@@ -277,6 +332,10 @@ function decorations(ctx, theme, palette, arrangement, hasSub) {
     sweet: [142, 274, 108, 863, 158, "heart", 81],
     bright: [863, 283, 108, 140, 160, "star", 77],
     minimal: [853, 294, 83, 148, 185, "sparkle", 59],
+    collage: [897, 149, 94, 134, 363, "glitter", 88],
+    crush: [869, 335, 101, 157, 160, "shine-heart", 82],
+    magical: [145, 319, 107, 865, 160, "wand", 82],
+    notebook: [863, 343, 91, 153, 164, "glitter", 75],
   };
   const [x, y, size, ax, ay, accent, accentSize] = sets[arrangement];
   const uniqueAccent = theme === accent ? "sparkle" : accent;
@@ -284,7 +343,7 @@ function decorations(ctx, theme, palette, arrangement, hasSub) {
     sparkle(ctx, x + (x < 500 ? -28 : 24), y + 66, 18, palette.pink);
     sparkle(ctx, ax + (ax < 500 ? 16 : -20), ay + 61, 15, palette.yellow);
   }
-  if (arrangement === "glossy" && hasSub) underline(ctx, 412, 453, 176, palette);
+  if (arrangement === "glossy" && hasSub && !hasCaption) underline(ctx, 412, 453, 176, palette);
   if (arrangement === "jewel") {
     sparkle(ctx, 363, 400, 18, palette.pink);
     sparkle(ctx, 627, 400, 18, palette.yellow);
@@ -296,15 +355,16 @@ function decorations(ctx, theme, palette, arrangement, hasSub) {
 const fonts = {
   handwritten: "Caveat, cursive", condensed: "Anton, sans-serif", rounded: "DynaPuff, sans-serif",
   narrow: "Bebas, sans-serif", serif: "Playfair, Georgia, serif", script: "Dancing, cursive", simple: "DM Sans, sans-serif",
+  geometric: "Outfit, sans-serif", notebook: "Kalam, cursive", brush: "Satisfy, cursive", signature: "Sacramento, cursive",
 };
 
 function drawComposition(ctx, input, variant) {
   const colors = palettes[input.palette];
   const { pink, yellow, ink, cream } = colors;
-  const { primary, secondary: sub } = input;
+  const { primary, secondary: sub, caption } = input;
   const hasSub = Boolean(sub);
   const isTitle = input.mode === "title";
-  const titleY = hasSub ? 225 : 262;
+  const titleY = hasSub ? 225 : caption ? 236 : 262;
   const main = options => lettering(ctx, primary, {
     y: titleY, width: 680, color: ink, size: 185, lines: 2,
     angle: isTitle ? input.tilt : 0, curve: input.curve * (hasSub ? .39 : .68), ...options,
@@ -317,6 +377,53 @@ function drawComposition(ctx, input, variant) {
   let arrangement;
 
   switch (variant) {
+    case "offsetLayers": {
+      const compact = primary.length > 14 || sub.length > 19;
+      main({ x: hasSub ? 361 : 500, y: hasSub ? 186 : titleY, width: hasSub ? 519 : 700,
+        size: compact ? 153 : 240, maxHeight: 140, face: fonts.geometric, weight: 900,
+        color: pink, edge: ink, stroke: 5 });
+      secondary({ x: 600, y: compact ? 330 : 321, width: 645, size: compact ? 103 : 165, lines: 2, maxHeight: 105,
+        face: fonts.geometric, weight: 900, color: cream, edge: ink, stroke: 6 });
+      arrangement = "collage";
+      break;
+    }
+    case "scriptMix":
+      main({ face: fonts.geometric, weight: 900, size: 194, color: pink, edge: cream, stroke: 12, shadow: ink });
+      secondary({ face: fonts.brush, weight: 400, size: 93, color: yellow, edge: ink, stroke: 8 });
+      arrangement = "crush";
+      break;
+    case "bigSmall":
+      main({ x: hasSub ? 410 : 500, y: hasSub ? 195 : titleY, width: 595,
+        face: fonts.condensed, size: 195, maxHeight: 143, color: ink, label: pink, padding: 19 });
+      secondary({ x: 596, y: 340, width: 596, size: 89, lines: 2, maxHeight: 99,
+        face: fonts.geometric, weight: 750, color: cream, edge: ink, stroke: 8 });
+      arrangement = "collage";
+      break;
+    case "markerNote":
+      main({ face: fonts.geometric, weight: 900, size: 192, color: yellow, edge: ink, stroke: 12 });
+      secondary({ face: fonts.notebook, weight: 400, size: 78, color: ink, label: pink, padding: 11, radius: 12 });
+      arrangement = "notebook";
+      break;
+    case "romance":
+      main({ face: fonts.serif, weight: 800, size: 174, color: pink, edge: ink, stroke: 7 });
+      secondary({ face: fonts.signature, weight: 400, size: 125, color: ink, label: yellow, padding: 12 });
+      arrangement = "crush";
+      break;
+    case "doubleEditorial":
+      main({ face: fonts.serif, weight: 900, size: 164, color: cream, edge: ink, stroke: 10, shadow: ink });
+      secondary({ face: fonts.brush, weight: 400, size: 89, color: ink, label: pink, padding: 12 });
+      arrangement = "jewel";
+      break;
+    case "softMarker":
+      main({ face: fonts.brush, size: 177, color: pink, edge: ink, stroke: 10, shadow: cream });
+      secondary({ face: fonts.geometric, weight: 700, size: 67, color: ink, label: yellow, padding: 11 });
+      arrangement = "magical";
+      break;
+    case "roseStack":
+      main({ size: 193, face: fonts.geometric, weight: 900, color: ink });
+      secondary({ face: fonts.signature, weight: 400, size: 127, color: pink, edge: ink, stroke: 6 });
+      arrangement = "notebook";
+      break;
     case "pop":
       main({ y: hasSub ? 226 : titleY, size: 218, color: pink, edge: cream, stroke: 23, shadow: ink });
       secondary({ face: fonts.handwritten, weight: 700, size: 101, color: yellow, edge: ink, stroke: 9 });
@@ -429,7 +536,11 @@ function drawComposition(ctx, input, variant) {
       break;
   }
 
-  if (arrangement) decorations(ctx, matchedTheme(input), colors, arrangement, hasSub);
+  if (caption) lettering(ctx, caption, {
+    x: variant === "offsetLayers" ? 615 : 500, y: 465, width: 630, size: 53,
+    face: fonts.geometric, weight: 800, color: pink, edge: ink, stroke: 5, angle: input.supportTilt,
+  });
+  if (arrangement) decorations(ctx, matchedTheme(input), colors, arrangement, hasSub, Boolean(caption));
 }
 
 function renderedScene(input, variant, scale) {
@@ -482,7 +593,7 @@ function currentInput() {
   const clean = text => text.trim().replace(/\s+/g, " ");
   return {
     mode: state.mode,
-    primary: clean(draft.primary), secondary: clean(draft.secondary ?? ""),
+    primary: clean(draft.primary), secondary: clean(draft.secondary ?? ""), caption: clean(draft.caption ?? ""),
     palette: state.palette, theme: field.theme.value,
     ...readAdjustments(),
   };
@@ -498,7 +609,7 @@ function showSelected(index) {
   const canvas = field["preview-canvas"];
   canvas.width = 1160;
   canvas.height = 525;
-  canvas.setAttribute("aria-label", [state.input.primary, state.input.secondary, selected.name].filter(Boolean).join(" · "));
+  canvas.setAttribute("aria-label", [state.input.primary, state.input.secondary, state.input.caption, selected.name].filter(Boolean).join(" · "));
   paintPreview(canvas, selected.art, 35);
   selected.exportArt ??= trimTransparent(renderedScene(state.input, selected.variant, 2.65));
   field.dimensions.textContent = `${selected.exportArt.width} × ${selected.exportArt.height} px`;
@@ -707,6 +818,8 @@ field.more.disabled = true;
 Promise.allSettled([
   ...[ "100px Ronda", "100px Anton", "700 100px Caveat", "700 100px DynaPuff",
     "600 100px DynaPuff", "100px Bebas", "800 100px Playfair", "700 100px Dancing", "400 100px DM Sans", "500 100px DM Sans", "600 100px DM Sans",
+    "900 100px Outfit", "800 100px Outfit", "750 100px Outfit", "700 100px Outfit",
+    "100px Kalam", "100px Satisfy", "100px Sacramento",
   ].map(face => document.fonts.load(face)),
   ...stickerNames.map(async name => {
     const image = new Image();

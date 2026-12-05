@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#fdf9f5">
   <meta name="description" content="Crea títulos y precios para video y descarga tu diseño como PNG transparente.">
   <title>Title-style · Títulos para video</title>
-  <link rel="stylesheet" href="./styles.css?v=3">
-  <script src="./studio.js?v=3" defer></script>
+  <link rel="stylesheet" href="./styles.css?v=4">
+  <script src="./studio.js?v=4" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -44,6 +44,13 @@
             <label for="secondary-input"><span id="secondary-label">Texto de apoyo</span><span class="optional">Opcional</span></label>
             <input id="secondary-input" maxlength="85" value="que sí repetiría" autocomplete="off">
           </div>
+          <details id="caption-field" class="caption-field">
+            <summary>Añadir línea final</summary>
+            <div class="field">
+              <label for="caption-input">Línea final</label>
+              <input id="caption-input" maxlength="65" placeholder="Ej. subtítulos que te siguen" autocomplete="off">
+            </div>
+          </details>
           <div class="form-divider"></div>
           <fieldset class="palette-field">
             <legend>Paleta</legend>
@@ -62,6 +69,12 @@
               <option value="bow">Lazos</option>
               <option value="heart">Corazones</option>
               <option value="gem">Cristales</option>
+              <option value="shine-heart">Corazones con brillo</option>
+              <option value="glitter">Estrellas de purpurina</option>
+              <option value="wand">Varitas mágicas</option>
+              <option value="flowers">Flores rosas</option>
+              <option value="sunglasses">Gafas de sol</option>
+              <option value="money">Billetes con alas</option>
               <option value="none">Sin adornos</option>
             </select>
           </div>
@@ -73,7 +86,7 @@
         <div class="preview-heading">
           <div>
             <h2 id="preview-title">Vista previa</h2>
-            <p id="variant-name">Pop manuscrito</p>
+            <p id="variant-name">Capas escalonadas</p>
           </div>
           <div class="preview-options" role="group" aria-label="Fondo de vista previa">
             <button type="button" data-background="checker" class="bg-button" aria-label="Fondo cuadriculado" aria-pressed="true"><span class="bg-checker"></span></button>

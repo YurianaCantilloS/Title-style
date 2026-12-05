@@ -83,7 +83,19 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,#8
 .bg-button .bg-checker{background-size:8px 8px}
 .bg-dark,.stage.dark{background:#33252f}
 .stage{border:1px solid #e9e0e6;border-radius:13px;min-height:320px;flex:1;display:grid;place-items:center;padding:10px}
-.stage canvas{width:100%;height:auto;max-width:780px;display:block}
+.preview-surface{width:min(100%,780px);position:relative}
+.stage canvas{width:100%;height:auto;display:block}
+.sticker-handles{position:absolute;inset:0;pointer-events:none}
+.sticker-handle{position:absolute;transform:translate(-50%,-50%);padding:0;pointer-events:auto;touch-action:none;cursor:grab;background:transparent;border:1px solid transparent;border-radius:7px}
+.sticker-handle:hover,.sticker-handle:focus-visible{border-color:#a43c7f;background:#fa6bbd20}
+.sticker-handle:active{cursor:grabbing}
+.letter-controls{margin-bottom:10px;border:1px solid #eee3e9;border-radius:10px;background:#fffafa;padding:7px 11px}
+.letter-controls summary{cursor:pointer;font-size:.86rem;font-weight:700}
+.letter-control-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;margin-top:8px}
+.outline-color-field label{font-size:.82rem;margin-bottom:3px}
+.outline-color-field select{min-height:32px;padding-block:5px}
+.outline-color-field input[type=color]{width:42px;min-height:26px;margin-top:5px;padding:2px}
+.move-help{font-size:.78rem;color:var(--muted);margin:8px 0 0}
 .preview-footer{padding-top:14px}
 .file-description{display:grid;gap:3px;font-size:.85rem}
 .file-description span{color:var(--muted);font-size:.79rem}

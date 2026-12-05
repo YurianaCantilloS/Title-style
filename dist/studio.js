@@ -28,7 +28,7 @@ const layouts = {
   ],
 };
 const batchSize = 4;
-const maxStickers = 4;
+const maxStickers = 12;
 const defaultTitle = { primary: "Looks", secondary: "que sí repetiría", caption: "" };
 const defaultPrice = "$150,000";
 
@@ -36,7 +36,7 @@ const field = Object.fromEntries(
   ["primary-input", "secondary-input", "secondary-field", "caption-input", "caption-field", "primary-label", "editor-form",
    "palette-options", "sticker-list", "sticker-count", "sticker-help", "stickers-auto", "stickers-none", "preview-canvas", "stage", "variant-name", "dimensions", "download", "variation-list", "more",
    "status", "generate", "tilt", "tilt-label", "support-tilt", "support-tilt-value", "support-tilt-field",
-   "link-tilt", "link-tilt-field", "curve", "tilt-value", "curve-value", "straighten"].map(id => [id, document.getElementById(id)])
+   "link-tilt", "link-tilt-field", "sticker-handles", "move-help", "word-gap", "word-gap-value", "line-gap", "line-gap-value", "line-gap-field", "outline-width", "outline-width-value", "outline-mode", "outline-color", "curve", "tilt-value", "curve-value", "straighten"].map(id => [id, document.getElementById(id)])
 );
 const storageKey = "recorta-studio:preferences";
 let saved = {};
@@ -62,13 +62,14 @@ const state = {
   drafts: { title: { ...defaultTitle, ...saved.title }, price: { primary: migratedPrice } },
   palette: Number.isInteger(saved.palette) && palettes[saved.palette] ? saved.palette : 0,
   stickers: savedStickers,
+  positions: saved.positions ?? {},
   batch: 0, selected: 0, variants: [], input: null, ready: false,
 };
 
 function save() {
   try {
     localStorage.setItem(storageKey, JSON.stringify({
-      ...state.drafts, mode: state.mode, palette: state.palette, stickers: state.stickers,
+      ...state.drafts, mode: state.mode, palette: state.palette, stickers: state.stickers, positions: state.positions,
     }));
   } catch {}
 }
@@ -101,6 +102,7 @@ function syncMode() {
   field["primary-label"].textContent = isPrice ? "Precio" : "Título";
   field["tilt-label"].textContent = isPrice ? "Inclinar precio" : "Inclinar título";
   field["support-tilt-field"].hidden = isPrice;
+  field["line-gap-field"].hidden = isPrice;
   field["link-tilt-field"].hidden = isPrice;
   field.tilt.closest(".shape-controls").classList.toggle("is-price", isPrice);
   if (!isPrice && field["link-tilt"].checked) field["support-tilt"].value = field.tilt.value;
@@ -119,10 +121,11 @@ function syncMode() {
   if (!isPrice && draft.caption) field["caption-field"].open = true;
 }
 
-function fitText(ctx, value, width, maxSize, face, weight, maxLines, maxHeight) {
+function fitText(ctx, value, width, maxSize, face, weight, maxLines, maxHeight, wordGap) {
   const words = value.split(/\s+/);
   const result = (size, allowWrap) => {
     ctx.font = `${weight} ${size}px ${face}`;
+    ctx.wordSpacing = `${size * wordGap / 400}px`;
     const lines = [];
     let row = "";
     for (const word of words) {
@@ -136,7 +139,7 @@ function fitText(ctx, value, width, maxSize, face, weight, maxLines, maxHeight) 
     }
     lines.push(row);
     const measured = lines.map(line => ctx.measureText(line).width);
-    return { lines, width: Math.max(...measured), size, font: ctx.font };
+    return { lines, width: Math.max(...measured), size, font: ctx.font, spacing: ctx.wordSpacing };
   };
   if (maxLines > 1) {
     const single = result(maxSize, false);
@@ -184,14 +187,15 @@ function curvedText(ctx, paint, width, height, bend) {
 
 function lettering(ctx, text, {
   x = 500, y = 0, width = 720, size = 160, face = "Ronda, sans-serif", weight = 400,
-  color, edge, stroke = 0, shadow, angle = 0, curve = 0, lines = 1, maxHeight = 178, label, highlight, padding = 20, radius = 16,
+  color, edge, stroke = 0, shadow, wordGap = 0, angle = 0, curve = 0, lines = 1, maxHeight = 178, label, highlight, padding = 20, radius = 16,
 }) {
   if (!text) return;
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle * Math.PI / 180);
-  const layout = fitText(ctx, text, width, size, face, weight, lines, maxHeight);
+  const layout = fitText(ctx, text, width, size, face, weight, lines, maxHeight, wordGap);
   ctx.font = layout.font;
+  ctx.wordSpacing = layout.spacing;
   const gap = layout.size * (face.startsWith("Caveat") ? 1.03 : 0.94);
   const metrics = layout.lines.map(line => ctx.measureText(line));
   const ascent = Math.max(...metrics.map(metric => metric.actualBoundingBoxAscent));
@@ -203,6 +207,7 @@ function lettering(ctx, text, {
   const shadowOffset = Math.max(.35, layout.size / size);
   function paint(target) {
     target.font = layout.font;
+    target.wordSpacing = layout.spacing;
     target.textBaseline = "alphabetic";
     target.textAlign = "center";
     target.lineJoin = "round";
@@ -378,8 +383,18 @@ function decorations(ctx, input, palette, arrangement, hasSub) {
   const [x, y, size, ax, ay, accent, accentSize] = sets[arrangement];
   if (input.stickers !== null) {
     const slots = [[x, y, size], [ax, ay, accentSize + 17],
-      [x, y < 240 ? 387 : 117, 87], [ax, ay < 240 ? 414 : 113, 83]];
-    input.stickers.forEach((id, index) => drawSticker(ctx, id, ...slots[index]));
+      [x, y < 240 ? 387 : 117, 87], [ax, ay < 240 ? 414 : 113, 83],
+      [280, 76, 72], [500, 70, 73], [720, 78, 73], [82, 265, 65], [918, 265, 65],
+      [283, 464, 70], [500, 477, 70], [717, 469, 72]];
+    const transform = ctx.getTransform();
+    ctx.canvas.stickerPoints = input.stickers.map((id, index) => {
+      const [defaultX, defaultY, stickerSize] = slots[index];
+      const point = input.positions[id];
+      const x = Number.isFinite(point?.x) ? point.x : defaultX;
+      const y = Number.isFinite(point?.y) ? point.y : defaultY;
+      drawSticker(ctx, id, x, y, stickerSize);
+      return { id, x, y, size: stickerSize, screen: transform.transformPoint({ x, y }) };
+    });
     return;
   }
   if (arrangement === "glossy" && hasSub && !input.caption) underline(ctx, 412, 453, 176, palette);
@@ -401,13 +416,20 @@ function drawComposition(ctx, input, variant) {
   const hasSub = Boolean(sub);
   const isTitle = input.mode === "title";
   const titleY = hasSub ? 225 : caption ? 236 : 262;
-  const main = options => lettering(ctx, primary, {
+  const renderLettering = (text, options) => {
+    const edge = input.outlineColor || options.edge || (colors.ink === options.color ? cream : ink);
+    lettering(ctx, text, {
+      ...options, wordGap: input.wordGap, edge,
+      stroke: input.outlineWidth < 0 ? options.stroke ?? (input.outlineColor ? 6 : 0) : input.outlineWidth,
+    });
+  };
+  const main = options => renderLettering(primary, {
     y: titleY, width: 680, color: ink, size: 185, lines: 2,
     angle: isTitle ? input.tilt : 0, curve: input.curve * (hasSub ? .39 : .68), ...options,
   });
-  const secondary = options => lettering(ctx, sub, {
+  const secondary = options => renderLettering(sub, {
     y: 377, width: 610, color: ink, size: 65, face: fonts.simple, weight: 500,
-    angle: input.supportTilt, ...options,
+    angle: input.supportTilt, ...options, y: (options.y ?? 377) + input.lineGap,
   });
   const price = options => main({ y: 264, width: 700, size: 190, lines: 1, ...options });
   let arrangement;
@@ -417,9 +439,9 @@ function drawComposition(ctx, input, variant) {
       const compact = primary.length > 14 || sub.length > 19;
       main({ x: hasSub ? 361 : 500, y: hasSub ? 186 : titleY, width: hasSub ? 519 : 700,
         size: compact ? 153 : 240, maxHeight: 140, face: fonts.geometric, weight: 900,
-        color: pink, edge: ink, stroke: 5 });
+        color: pink, edge: ink, stroke: 10 });
       secondary({ x: 600, y: compact ? 330 : 321, width: 645, size: compact ? 103 : 165, lines: 2, maxHeight: 105,
-        face: fonts.geometric, weight: 900, color: cream, edge: ink, stroke: 6 });
+        face: fonts.geometric, weight: 900, color: cream, edge: ink, stroke: 13 });
       arrangement = "collage";
       break;
     }
@@ -572,8 +594,8 @@ function drawComposition(ctx, input, variant) {
       break;
   }
 
-  if (caption) lettering(ctx, caption, {
-    x: variant === "offsetLayers" ? 615 : 500, y: 465, width: 630, size: 53,
+  if (caption) renderLettering(caption, {
+    x: variant === "offsetLayers" ? 615 : 500, y: 465 + input.lineGap * .55, width: 630, size: 53,
     face: fonts.geometric, weight: 800, color: pink, edge: ink, stroke: 5, angle: input.supportTilt,
   });
   if (arrangement) decorations(ctx, input, colors, arrangement, hasSub);
@@ -581,7 +603,7 @@ function drawComposition(ctx, input, variant) {
 
 function renderedScene(input, variant, scale) {
   const canvas = document.createElement("canvas");
-  const extra = input.tilt || input.supportTilt ? 270 : 0;
+  const extra = input.tilt || input.supportTilt ? 270 : input.lineGap > 0 ? 70 : 0;
   canvas.width = Math.round((1000 + extra) * scale);
   canvas.height = Math.round((540 + extra * 2) * scale);
   const context = canvas.getContext("2d", { willReadFrequently: true });
@@ -589,6 +611,7 @@ function renderedScene(input, variant, scale) {
   context.translate(500 + extra / 2, 270 + extra);
   if (input.mode === "price") context.rotate(input.tilt * Math.PI / 180);
   context.translate(-500, -270);
+  canvas.sceneTransform = context.getTransform();
   drawComposition(context, input, variant);
   return canvas;
 }
@@ -621,8 +644,108 @@ function paintPreview(canvas, art, padding) {
   const fit = Math.min((canvas.width - padding * 2) / art.width, (canvas.height - padding * 2) / art.height);
   const width = art.width * fit;
   const height = art.height * fit;
-  context.drawImage(art, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
+  const x = (canvas.width - width) / 2;
+  const y = (canvas.height - height) / 2;
+  context.drawImage(art, x, y, width, height);
+  return { x, y, fit };
 }
+
+let placementView;
+let stickerDrag;
+let placementFrame = 0;
+
+function paintMainPreview(selected, forceHandles = false) {
+  const canvas = field["preview-canvas"];
+  const overlay = field["sticker-handles"];
+  const scene = renderedScene(state.input, selected.variant, .86);
+  const points = scene.stickerPoints ?? [];
+  const art = points.length ? scene : trimTransparent(scene);
+  const fit = paintPreview(canvas, art, 35);
+  placementView = { ...fit, inverse: scene.sceneTransform.inverse(), points };
+  if (forceHandles || overlay.children.length !== points.length) {
+    overlay.replaceChildren(...points.map(({ id }) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "sticker-handle";
+      button.dataset.id = id;
+      button.setAttribute("aria-label", `Mover ${stickerCatalog.find(sticker => sticker.id === id).name}`);
+      button.setAttribute("aria-describedby", "move-help");
+      return button;
+    }));
+  }
+  for (const [index, point] of points.entries()) {
+    const button = overlay.children[index];
+    const size = point.size * Math.hypot(scene.sceneTransform.a, scene.sceneTransform.b) * fit.fit;
+    button.style.left = `${100 * (fit.x + point.screen.x * fit.fit) / canvas.width}%`;
+    button.style.top = `${100 * (fit.y + point.screen.y * fit.fit) / canvas.height}%`;
+    button.style.width = `${100 * size / canvas.width}%`;
+    button.style.height = `${100 * size / canvas.height}%`;
+  }
+  field["move-help"].hidden = !points.length;
+}
+
+function pointerToDesign(event) {
+  const canvas = field["preview-canvas"];
+  const rect = canvas.getBoundingClientRect();
+  const { x, y, fit, inverse } = placementView;
+  return inverse.transformPoint({
+    x: ((event.clientX - rect.left) * canvas.width / rect.width - x) / fit,
+    y: ((event.clientY - rect.top) * canvas.height / rect.height - y) / fit,
+  });
+}
+
+function moveSticker(id, size, x, y) {
+  const inset = size / 2 + 5;
+  state.positions[id] = {
+    x: Math.round(Math.min(1000 - inset, Math.max(inset, x))),
+    y: Math.round(Math.min(540 - inset, Math.max(inset, y))),
+  };
+  const selected = state.variants[state.selected];
+  selected.exportArt = null;
+  cancelAnimationFrame(placementFrame);
+  placementFrame = requestAnimationFrame(() => paintMainPreview(selected));
+}
+
+function savePlacement() {
+  cancelAnimationFrame(placementFrame);
+  save();
+  const focused = document.activeElement?.dataset?.id;
+  generate(false, true, state.input);
+  if (focused) {
+    [...field["sticker-handles"].children].find(button => button.dataset.id === focused)?.focus();
+  }
+}
+
+field["sticker-handles"].addEventListener("pointerdown", event => {
+  const button = event.target.closest(".sticker-handle");
+  if (!button || !event.isPrimary || event.button !== 0) return;
+  const point = placementView.points.find(point => point.id === button.dataset.id);
+  const cursor = pointerToDesign(event);
+  stickerDrag = { ...point, pointerId: event.pointerId, dx: point.x - cursor.x, dy: point.y - cursor.y };
+  button.setPointerCapture(event.pointerId);
+});
+field["sticker-handles"].addEventListener("pointermove", event => {
+  if (stickerDrag?.pointerId !== event.pointerId) return;
+  const cursor = pointerToDesign(event);
+  moveSticker(stickerDrag.id, stickerDrag.size, cursor.x + stickerDrag.dx, cursor.y + stickerDrag.dy);
+});
+for (const name of ["pointerup", "pointercancel"]) {
+  field["sticker-handles"].addEventListener(name, event => {
+    if (stickerDrag?.pointerId !== event.pointerId) return;
+    stickerDrag = null;
+    savePlacement();
+  });
+}
+field["sticker-handles"].addEventListener("keydown", event => {
+  const offsets = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+  const offset = offsets[event.key];
+  if (!offset || !event.target.dataset.id) return;
+  event.preventDefault();
+  const point = placementView.points.find(point => point.id === event.target.dataset.id);
+  const step = event.shiftKey ? 36 : 10;
+  moveSticker(point.id, point.size, point.x + step * offset[0], point.y + step * offset[1]);
+  savePlacement();
+});
 
 function currentInput() {
   const draft = readDraft();
@@ -630,7 +753,7 @@ function currentInput() {
   return {
     mode: state.mode,
     primary: clean(draft.primary), secondary: clean(draft.secondary ?? ""), caption: clean(draft.caption ?? ""),
-    palette: state.palette, stickers: state.stickers,
+    palette: state.palette, stickers: state.stickers, positions: state.positions,
     ...readAdjustments(),
   };
 }
@@ -646,7 +769,7 @@ function showSelected(index) {
   canvas.width = 1160;
   canvas.height = 525;
   canvas.setAttribute("aria-label", [state.input.primary, state.input.secondary, state.input.caption, selected.name].filter(Boolean).join(" · "));
-  paintPreview(canvas, selected.art, 35);
+  paintMainPreview(selected, true);
   selected.exportArt ??= trimTransparent(renderedScene(state.input, selected.variant, 2.65));
   field.dimensions.textContent = `${selected.exportArt.width} × ${selected.exportArt.height} px`;
   field.download.disabled = false;
@@ -794,6 +917,8 @@ document.querySelectorAll(".mode-button").forEach(button => {
       field["variant-name"].textContent = "Sin diseño";
       field.dimensions.textContent = "";
       field.download.disabled = true;
+      field["sticker-handles"].replaceChildren();
+      field["move-help"].hidden = true;
     }
     field.status.textContent = "";
   });
@@ -830,7 +955,17 @@ function readAdjustments() {
   field["support-tilt-value"].value = `${supportTilt}°`;
   field["curve-value"].value = `${curve}%`;
   field.straighten.disabled = !tilt && !supportTilt && !curve;
-  return { tilt, supportTilt, curve };
+  const wordGap = Number(field["word-gap"].value);
+  const lineGap = state.mode === "title" ? Number(field["line-gap"].value) * .55 : 0;
+  const outlineWidth = Number(field["outline-width"].value);
+  const mode = field["outline-mode"].value;
+  const colors = palettes[state.palette];
+  const outlineColor = { dark: colors.ink, light: colors.cream, custom: field["outline-color"].value }[mode];
+  field["word-gap-value"].value = String(wordGap);
+  field["line-gap-value"].value = field["line-gap"].value;
+  field["outline-width-value"].value = outlineWidth < 0 ? "Del estilo" : String(outlineWidth);
+  field["outline-color"].hidden = mode !== "custom";
+  return { tilt, supportTilt, curve, wordGap, lineGap, outlineWidth, outlineColor };
 }
 
 let adjustmentFrame = 0;
@@ -847,8 +982,7 @@ function previewAdjustment(event) {
   field.dimensions.textContent = "Ajustando vista previa…";
   cancelAnimationFrame(adjustmentFrame);
   adjustmentFrame = requestAnimationFrame(() => {
-    const art = trimTransparent(renderedScene(state.input, selected.variant, .92));
-    paintPreview(field["preview-canvas"], art, 35);
+    paintMainPreview(selected, true);
   });
 }
 
@@ -858,7 +992,7 @@ function commitAdjustment() {
   if (state.input && state.variants.length) generate(false, true, { ...state.input, ...adjustments });
 }
 
-for (const control of [field.tilt, field["support-tilt"], field.curve]) {
+for (const control of [field.tilt, field["support-tilt"], field.curve, field["word-gap"], field["line-gap"], field["outline-width"], field["outline-color"], field["outline-mode"]]) {
   control.addEventListener("input", previewAdjustment);
   control.addEventListener("change", commitAdjustment);
 }

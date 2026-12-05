@@ -7,9 +7,9 @@
   <meta name="description" content="Crea títulos y precios para video y descarga tu diseño como PNG transparente.">
   <title>Title-style · Títulos para video</title>
   <link rel="icon" type="image/png" sizes="64x64" href="./favicon.png">
-  <link rel="stylesheet" href="./styles.css?v=6">
-  <script src="./stickers.js?v=6" defer></script>
-  <script src="./studio.js?v=6" defer></script>
+  <link rel="stylesheet" href="./styles.css?v=7">
+  <script src="./stickers.js?v=7" defer></script>
+  <script src="./studio.js?v=7" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -65,7 +65,7 @@
                 <button class="sticker-mode" type="button" id="stickers-auto" aria-pressed="true">Automático</button>
                 <button class="sticker-mode" type="button" id="stickers-none" aria-pressed="false">Quitar todos</button>
               </div>
-              <p class="sticker-help" id="sticker-help">Elige hasta 4 elementos.</p>
+              <p class="sticker-help" id="sticker-help">Elige hasta 12 elementos.</p>
               <div id="sticker-list" class="sticker-list" role="group" aria-label="Galería de elementos" aria-describedby="sticker-help"></div>
             </div>
           </details>
@@ -101,9 +101,22 @@
           <label class="linked-tilt" id="link-tilt-field"><input id="link-tilt" type="checkbox" checked> Vincular inclinaciones</label>
           <button type="button" id="straighten" class="straighten" disabled>Enderezar</button>
         </div>
+        <details class="letter-controls">
+          <summary>Espaciado y borde</summary>
+          <div class="letter-control-grid">
+            <div class="adjustment"><label for="word-gap">Entre palabras <output id="word-gap-value" for="word-gap">0</output></label><input id="word-gap" type="range" min="-75" max="100" step="5" value="0"></div>
+            <div class="adjustment" id="line-gap-field"><label for="line-gap">Entre líneas <output id="line-gap-value" for="line-gap">0</output></label><input id="line-gap" type="range" min="-100" max="100" step="5" value="0"></div>
+            <div class="adjustment"><label for="outline-width">Grosor del borde <output id="outline-width-value" for="outline-width">Del estilo</output></label><input id="outline-width" type="range" min="-1" max="24" value="-1"></div>
+            <div class="outline-color-field"><label for="outline-mode">Color del borde</label><select id="outline-mode"><option value="style">Del estilo</option><option value="dark">Oscuro</option><option value="light">Claro</option><option value="custom">Personalizado</option></select><input id="outline-color" type="color" value="#33252f" aria-label="Color personalizado del borde" hidden></div>
+          </div>
+        </details>
         <div id="stage" class="stage checker">
-          <canvas id="preview-canvas" role="img" aria-label="Diseño seleccionado"></canvas>
+          <div class="preview-surface">
+            <canvas id="preview-canvas" role="img" aria-label="Diseño seleccionado"></canvas>
+            <div id="sticker-handles" class="sticker-handles" role="group" aria-label="Posición de los elementos"></div>
+          </div>
         </div>
+        <p id="move-help" class="move-help" hidden>Arrastra un elemento o selecciónalo y muévelo con las flechas del teclado.</p>
         <div class="preview-footer">
           <div class="file-description"><strong>PNG transparente</strong><span id="dimensions">Preparando vista previa…</span></div>
           <button type="button" id="download" class="button button-download" disabled><span aria-hidden="true">↓</span> Descargar PNG</button>

@@ -121,3 +121,5 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,#8
 .caption-field{margin-top:2px}
 .caption-field summary{cursor:pointer;font-size:.84rem;font-weight:680;color:#743154;padding:4px 0}
 .caption-field .field{margin:7px 0 0}
+
+@font-face{font-family:Fraunces;src:url("./assets/fraunces.woff2") format("woff2");font-weight:750;font-display:swap}

@@ -36,9 +36,10 @@ const field = Object.fromEntries(
   ["primary-input", "secondary-input", "secondary-field", "caption-input", "caption-field", "primary-label", "editor-form",
    "palette-options", "sticker-list", "sticker-count", "sticker-help", "stickers-auto", "stickers-none", "preview-canvas", "stage", "variant-name", "dimensions", "download", "variation-list", "more",
    "status", "generate", "tilt", "tilt-label", "support-tilt", "support-tilt-value", "support-tilt-field",
-   "link-tilt", "link-tilt-field", "sticker-handles", "move-help", "word-gap", "word-gap-value", "line-gap", "line-gap-value", "line-gap-field", "outline-width", "outline-width-value", "outline-mode", "outline-color", "curve", "tilt-value", "curve-value", "straighten"].map(id => [id, document.getElementById(id)])
+   "link-tilt", "link-tilt-field", "sticker-handles", "move-help", "upload-button", "upload-files", "element-controls", "active-element", "element-size", "element-size-value", "element-angle", "element-angle-value", "tracking", "tracking-value", "leading", "leading-value", "leading-field", "word-gap", "word-gap-value", "line-gap", "line-gap-value", "line-gap-field", "outline-width", "outline-width-value", "outline-mode", "outline-color", "curve", "tilt-value", "curve-value", "straighten"].map(id => [id, document.getElementById(id)])
 );
 const storageKey = "recorta-studio:preferences";
+const spacingControls = ["word-gap", "line-gap", "tracking", "leading"];
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem(storageKey) || "{}") || {}; } catch {}
 const previouslySavedPrice = saved.price?.primary;
@@ -54,7 +55,7 @@ const legacyStickers = {
 const stickerIds = new Set(stickerCatalog.map(({ id }) => id));
 const savedTheme = legacyStickers[saved.theme] ?? saved.theme;
 const savedStickers = Array.isArray(saved.stickers)
-  ? [...new Set(saved.stickers.filter(id => stickerIds.has(id)))].slice(0, maxStickers)
+  ? [...new Set(saved.stickers.filter(id => stickerIds.has(id) || (typeof id === "string" && id.startsWith("local-"))))].slice(0, maxStickers)
   : saved.stickers === null ? null
     : savedTheme === "none" ? [] : stickerIds.has(savedTheme) ? [savedTheme] : null;
 const state = {
@@ -70,6 +71,7 @@ function save() {
   try {
     localStorage.setItem(storageKey, JSON.stringify({
       ...state.drafts, mode: state.mode, palette: state.palette, stickers: state.stickers, positions: state.positions,
+      spacing: Object.fromEntries(spacingControls.map(id => [id, field[id].value])),
     }));
   } catch {}
 }
@@ -103,6 +105,7 @@ function syncMode() {
   field["tilt-label"].textContent = isPrice ? "Inclinar precio" : "Inclinar título";
   field["support-tilt-field"].hidden = isPrice;
   field["line-gap-field"].hidden = isPrice;
+  field["leading-field"].hidden = isPrice;
   field["link-tilt-field"].hidden = isPrice;
   field.tilt.closest(".shape-controls").classList.toggle("is-price", isPrice);
   if (!isPrice && field["link-tilt"].checked) field["support-tilt"].value = field.tilt.value;
@@ -121,29 +124,33 @@ function syncMode() {
   if (!isPrice && draft.caption) field["caption-field"].open = true;
 }
 
-function fitText(ctx, value, width, maxSize, face, weight, maxLines, maxHeight, wordGap) {
-  const words = value.split(/\s+/);
+function fitText(ctx, value, width, maxSize, face, weight, maxLines, maxHeight, wordGap, tracking, leading) {
+  const paragraphs = value.split("\n");
+  maxLines = Math.max(maxLines, paragraphs.length);
   const result = (size, allowWrap) => {
     ctx.font = `${weight} ${size}px ${face}`;
     ctx.wordSpacing = `${size * wordGap / 400}px`;
+    ctx.letterSpacing = `${size * tracking / 700}px`;
     const lines = [];
-    let row = "";
-    for (const word of words) {
-      const next = row ? row + " " + word : word;
-      if (allowWrap && row && ctx.measureText(next).width > width) {
-        lines.push(row);
-        row = word;
-      } else {
-        row = next;
+    for (const paragraph of paragraphs) {
+      let row = "";
+      for (const word of paragraph.split(/\s+/)) {
+        const next = row ? row + " " + word : word;
+        if (allowWrap && row && ctx.measureText(next).width > width) {
+          lines.push(row);
+          row = word;
+        } else {
+          row = next;
+        }
       }
+      lines.push(row);
     }
-    lines.push(row);
     const measured = lines.map(line => ctx.measureText(line).width);
-    return { lines, width: Math.max(...measured), size, font: ctx.font, spacing: ctx.wordSpacing };
+    return { lines, width: Math.max(...measured), size, font: ctx.font, spacing: ctx.wordSpacing, tracking: ctx.letterSpacing };
   };
   if (maxLines > 1) {
     const single = result(maxSize, false);
-    if (single.width <= width) return single;
+    if (single.lines.length === 1 && single.width <= width) return single;
   }
   for (let size = maxSize; size > 9; size -= 2) {
     const layout = result(size, maxLines > 1);
@@ -152,7 +159,7 @@ function fitText(ctx, value, width, maxSize, face, weight, maxLines, maxHeight, 
     const bounds = layout.lines.map(line => ctx.measureText(line));
     const ascent = Math.max(...bounds.map(metric => metric.actualBoundingBoxAscent));
     const descent = Math.max(...bounds.map(metric => metric.actualBoundingBoxDescent));
-    const height = ascent + descent + (bounds.length - 1) * size;
+    const height = ascent + descent + (bounds.length - 1) * size * leading;
     if (height <= maxHeight) return layout;
   }
   return result(9, false);
@@ -187,16 +194,17 @@ function curvedText(ctx, paint, width, height, bend) {
 
 function lettering(ctx, text, {
   x = 500, y = 0, width = 720, size = 160, face = "Ronda, sans-serif", weight = 400,
-  color, edge, stroke = 0, shadow, wordGap = 0, angle = 0, curve = 0, lines = 1, maxHeight = 178, label, highlight, padding = 20, radius = 16,
+  color, edge, stroke = 0, shadow, wordGap = 0, tracking = 0, leading = 1, angle = 0, curve = 0, lines = 1, maxHeight = 178, label, highlight, padding = 20, radius = 16,
 }) {
   if (!text) return;
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle * Math.PI / 180);
-  const layout = fitText(ctx, text, width, size, face, weight, lines, maxHeight, wordGap);
+  const layout = fitText(ctx, text, width, size, face, weight, lines, maxHeight, wordGap, tracking, leading);
   ctx.font = layout.font;
   ctx.wordSpacing = layout.spacing;
-  const gap = layout.size * (face.startsWith("Caveat") ? 1.03 : 0.94);
+  ctx.letterSpacing = layout.tracking;
+  const gap = layout.size * leading * (face.startsWith("Caveat") ? 1.03 : 0.94);
   const metrics = layout.lines.map(line => ctx.measureText(line));
   const ascent = Math.max(...metrics.map(metric => metric.actualBoundingBoxAscent));
   const descent = Math.max(...metrics.map(metric => metric.actualBoundingBoxDescent));
@@ -208,6 +216,7 @@ function lettering(ctx, text, {
   function paint(target) {
     target.font = layout.font;
     target.wordSpacing = layout.spacing;
+    target.letterSpacing = layout.tracking;
     target.textBaseline = "alphabetic";
     target.textAlign = "center";
     target.lineJoin = "round";
@@ -357,13 +366,17 @@ function prepareSticker(image, whiteFloor) {
   return cropped;
 }
 
-function drawSticker(ctx, type, x, y, size) {
+function drawSticker(ctx, type, x, y, size, angle = 0) {
   const image = stickers.get(type);
   if (!image) return;
   const scale = size / Math.max(image.width, image.height);
   const width = image.width * scale;
   const height = image.height * scale;
-  ctx.drawImage(image, x - width / 2, y - height / 2, width, height);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle * Math.PI / 180);
+  ctx.drawImage(image, -width / 2, -height / 2, width, height);
+  ctx.restore();
 }
 
 function decorations(ctx, input, palette, arrangement, hasSub) {
@@ -390,10 +403,12 @@ function decorations(ctx, input, palette, arrangement, hasSub) {
     ctx.canvas.stickerPoints = input.stickers.map((id, index) => {
       const [defaultX, defaultY, stickerSize] = slots[index];
       const point = input.positions[id];
-      const x = Number.isFinite(point?.x) ? point.x : defaultX;
-      const y = Number.isFinite(point?.y) ? point.y : defaultY;
-      drawSticker(ctx, id, x, y, stickerSize);
-      return { id, x, y, size: stickerSize, screen: transform.transformPoint({ x, y }) };
+      const size = Math.min(365, stickerSize * (point?.scale ?? 100) / 100);
+      const inset = Math.min(220, size * .70 + 5);
+      const x = Math.min(1000 - inset, Math.max(inset, point?.x ?? defaultX));
+      const y = Math.min(540 - inset, Math.max(inset, point?.y ?? defaultY));
+      drawSticker(ctx, id, x, y, size, point?.angle ?? 0);
+      return { id, x, y, size, screen: transform.transformPoint({ x, y }) };
     });
     return;
   }
@@ -419,7 +434,7 @@ function drawComposition(ctx, input, variant) {
   const renderLettering = (text, options) => {
     const edge = input.outlineColor || options.edge || (colors.ink === options.color ? cream : ink);
     lettering(ctx, text, {
-      ...options, wordGap: input.wordGap, edge,
+      ...options, wordGap: input.wordGap, tracking: input.tracking, leading: input.leading, edge,
       stroke: input.outlineWidth < 0 ? options.stroke ?? (input.outlineColor ? 6 : 0) : input.outlineWidth,
     });
   };
@@ -682,6 +697,7 @@ function paintMainPreview(selected, forceHandles = false) {
     button.style.height = `${100 * size / canvas.height}%`;
   }
   field["move-help"].hidden = !points.length;
+  refreshElementControls(points);
 }
 
 function pointerToDesign(event) {
@@ -697,6 +713,7 @@ function pointerToDesign(event) {
 function moveSticker(id, size, x, y) {
   const inset = size / 2 + 5;
   state.positions[id] = {
+    ...state.positions[id],
     x: Math.round(Math.min(1000 - inset, Math.max(inset, x))),
     y: Math.round(Math.min(540 - inset, Math.max(inset, y))),
   };
@@ -720,6 +737,7 @@ field["sticker-handles"].addEventListener("pointerdown", event => {
   const button = event.target.closest(".sticker-handle");
   if (!button || !event.isPrimary || event.button !== 0) return;
   const point = placementView.points.find(point => point.id === button.dataset.id);
+  selectElement(point.id);
   const cursor = pointerToDesign(event);
   stickerDrag = { ...point, pointerId: event.pointerId, dx: point.x - cursor.x, dy: point.y - cursor.y };
   button.setPointerCapture(event.pointerId);
@@ -742,14 +760,126 @@ field["sticker-handles"].addEventListener("keydown", event => {
   if (!offset || !event.target.dataset.id) return;
   event.preventDefault();
   const point = placementView.points.find(point => point.id === event.target.dataset.id);
+  selectElement(point.id);
   const step = event.shiftKey ? 36 : 10;
   moveSticker(point.id, point.size, point.x + step * offset[0], point.y + step * offset[1]);
   savePlacement();
 });
 
+let activeElementId = null;
+function refreshElementControls(points) {
+  const select = field["active-element"];
+  field["element-controls"].hidden = points.length === 0;
+  if (!points.length) {
+    activeElementId = null;
+    return;
+  }
+  if (!points.some(point => point.id === activeElementId)) activeElementId = points[0].id;
+  if ([...select.options].map(option => option.value).join() !== points.map(point => point.id).join()) {
+    select.replaceChildren(...points.map(({ id }) => new Option(stickerCatalog.find(item => item.id === id).name, id)));
+  }
+  const { scale = 100, angle = 0 } = state.positions[activeElementId] ?? {};
+  select.value = activeElementId;
+  field["element-size"].value = String(scale);
+  field["element-angle"].value = String(angle);
+  field["element-size-value"].value = `${scale}%`;
+  field["element-angle-value"].value = `${angle}°`;
+  for (const button of field["sticker-handles"].children) {
+    button.classList.toggle("is-active", button.dataset.id === activeElementId);
+  }
+}
+
+function selectElement(id) {
+  activeElementId = id;
+  refreshElementControls(placementView.points);
+}
+
+field["active-element"].addEventListener("change", event => selectElement(event.target.value));
+field["sticker-handles"].addEventListener("focusin", event => {
+  if (event.target.dataset.id) selectElement(event.target.dataset.id);
+});
+for (const [id, property] of [["element-size", "scale"], ["element-angle", "angle"]]) {
+  field[id].addEventListener("input", event => {
+    if (!activeElementId) return;
+    state.positions[activeElementId] = { ...state.positions[activeElementId], [property]: Number(event.target.value) };
+    const selected = state.variants[state.selected];
+    selected.exportArt = null;
+    paintMainPreview(selected);
+  });
+  field[id].addEventListener("change", savePlacement);
+}
+
+function registerLocalImage({ id, name }, image) {
+  stickerCatalog.push({ id, name });
+  stickers.set(id, image);
+}
+
+async function restoreUploads() {
+  const records = await readLocalImages();
+  await Promise.allSettled(records.map(async record => registerLocalImage(record, await decodeLocalImage(record.blob))));
+}
+
+let importQueue = Promise.resolve();
+function importImages(files) {
+  const sources = [...files].filter(file => /^image\/(png|jpeg|webp|gif|avif|bmp|heic|heif)$/i.test(file.type));
+  if (!sources.length || !state.ready) return;
+  importQueue = importQueue.then(async () => {
+    field.status.textContent = "Cargando imágenes…";
+    const results = await Promise.allSettled(sources.map(prepareLocalImage));
+    const loaded = results.filter(result => result.status === "fulfilled").map(result => result.value);
+    if (!loaded.length) {
+      field.status.textContent = "No se pudo abrir la imagen. Prueba con PNG, JPG o WebP.";
+      return;
+    }
+    let savedLocally = true;
+    try {
+      await saveLocalImages(loaded.map(({ record }) => record));
+    } catch {
+      savedLocally = false;
+    }
+    for (const { record, art } of loaded) registerLocalImage(record, art);
+    activeElementId = loaded[0].record.id;
+    document.getElementById("sticker-picker").open = true;
+    const previouslySelected = state.stickers ?? [];
+    const added = loaded.slice(0, maxStickers - previouslySelected.length).map(({ record }) => record.id);
+    renderStickerPicker();
+    setStickers([...previouslySelected, ...added]);
+    const count = loaded.length;
+    const feedback = count === 1 ? "1 imagen cargada." : `${count} imágenes cargadas.`;
+    const extra = added.length < count ? " Quita un elemento para agregar las restantes desde la galería." : "";
+    const temporary = savedLocally ? "" : " El navegador solo pudo mantenerlas en esta sesión.";
+    const skipped = loaded.length < sources.length ? " Algunas imágenes eran incompatibles." : "";
+    field.status.textContent = feedback + extra + skipped + temporary;
+  });
+}
+
+field["upload-button"].addEventListener("click", () => field["upload-files"].click());
+field["upload-files"].addEventListener("change", event => {
+  importImages(event.target.files);
+  event.target.value = "";
+});
+document.addEventListener("paste", event => {
+  const files = [...(event.clipboardData?.files ?? [])].filter(file => file.type.startsWith("image/"));
+  if (!files.length) return;
+  event.preventDefault();
+  importImages(files);
+});
+for (const type of ["dragenter", "dragover", "dragleave", "drop"]) {
+  field.stage.addEventListener(type, event => {
+    if (![...(event.dataTransfer?.types ?? [])].includes("Files")) return;
+    event.preventDefault();
+    field.stage.classList.toggle("drag-over", type === "dragenter" || type === "dragover");
+    if (type === "drop") importImages(event.dataTransfer.files);
+  });
+}
+
 function currentInput() {
   const draft = readDraft();
-  const clean = text => text.trim().replace(/\s+/g, " ");
+  const clean = text => {
+    const lines = text.trim().split(/\r?\n/).map(line => line.trim().replace(/\s+/g, " ")).filter(Boolean);
+    if (state.mode === "price") return lines.join(" ");
+    return [...lines.slice(0, 2), lines.slice(2).join(" ")].filter(Boolean).join("\n");
+  };
   return {
     mode: state.mode,
     primary: clean(draft.primary), secondary: clean(draft.secondary ?? ""), caption: clean(draft.caption ?? ""),
@@ -839,6 +969,7 @@ function setStickers(selected) {
 }
 
 function renderStickerPicker() {
+  field["sticker-list"].replaceChildren();
   for (const { id, name } of stickerCatalog) {
     const image = stickers.get(id);
     if (!image) continue;
@@ -870,8 +1001,8 @@ function renderStickerPicker() {
     field["sticker-list"].append(button);
   }
   updateStickerPicker();
-  field["stickers-auto"].addEventListener("click", () => setStickers(null));
-  field["stickers-none"].addEventListener("click", () => setStickers([]));
+  field["stickers-auto"].onclick = () => setStickers(null);
+  field["stickers-none"].onclick = () => setStickers([]);
 }
 
 function renderPalettes() {
@@ -919,6 +1050,7 @@ document.querySelectorAll(".mode-button").forEach(button => {
       field.download.disabled = true;
       field["sticker-handles"].replaceChildren();
       field["move-help"].hidden = true;
+      field["element-controls"].hidden = true;
     }
     field.status.textContent = "";
   });
@@ -956,6 +1088,10 @@ function readAdjustments() {
   field["curve-value"].value = `${curve}%`;
   field.straighten.disabled = !tilt && !supportTilt && !curve;
   const wordGap = Number(field["word-gap"].value);
+  const tracking = Number(field.tracking.value);
+  const leading = Number(field.leading.value) / 100;
+  field["tracking-value"].value = String(tracking);
+  field["leading-value"].value = `${field.leading.value}%`;
   const lineGap = state.mode === "title" ? Number(field["line-gap"].value) * .55 : 0;
   const outlineWidth = Number(field["outline-width"].value);
   const mode = field["outline-mode"].value;
@@ -965,7 +1101,7 @@ function readAdjustments() {
   field["line-gap-value"].value = field["line-gap"].value;
   field["outline-width-value"].value = outlineWidth < 0 ? "Del estilo" : String(outlineWidth);
   field["outline-color"].hidden = mode !== "custom";
-  return { tilt, supportTilt, curve, wordGap, lineGap, outlineWidth, outlineColor };
+  return { tilt, supportTilt, curve, wordGap, tracking, leading, lineGap, outlineWidth, outlineColor };
 }
 
 let adjustmentFrame = 0;
@@ -990,9 +1126,10 @@ function commitAdjustment() {
   const adjustments = readAdjustments();
   cancelAnimationFrame(adjustmentFrame);
   if (state.input && state.variants.length) generate(false, true, { ...state.input, ...adjustments });
+  save();
 }
 
-for (const control of [field.tilt, field["support-tilt"], field.curve, field["word-gap"], field["line-gap"], field["outline-width"], field["outline-color"], field["outline-mode"]]) {
+for (const control of [field.tilt, field["support-tilt"], field.curve, field["word-gap"], field["line-gap"], field.tracking, field.leading, field["outline-width"], field["outline-color"], field["outline-mode"]]) {
   control.addEventListener("input", previewAdjustment);
   control.addEventListener("change", commitAdjustment);
 }
@@ -1032,6 +1169,9 @@ field.download.addEventListener("click", () => {
   }, "image/png");
 });
 
+for (const id of spacingControls) {
+  if (Number.isFinite(Number(saved.spacing?.[id]))) field[id].value = saved.spacing[id];
+}
 syncMode();
 renderPalettes();
 field.generate.disabled = true;
@@ -1042,6 +1182,7 @@ Promise.allSettled([
     "900 100px Outfit", "800 100px Outfit", "750 100px Outfit", "700 100px Outfit",
     "100px Kalam", "100px Satisfy", "100px Sacramento", "750 100px Fraunces",
   ].map(face => document.fonts.load(face)),
+  restoreUploads(),
   ...stickerCatalog.map(async ({ id, file, whiteFloor }) => {
     const image = new Image();
     image.src = `./assets/stickers/${file}`;
@@ -1050,6 +1191,7 @@ Promise.allSettled([
   }),
 ]).then(() => {
   state.ready = true;
+  if (state.stickers) state.stickers = state.stickers.filter(id => stickers.has(id));
   renderStickerPicker();
   field.generate.disabled = false;
   field.more.disabled = false;

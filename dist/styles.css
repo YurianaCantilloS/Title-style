@@ -155,3 +155,14 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,#8
 .caption-field .field{margin:7px 0 0}
 
 @font-face{font-family:Fraunces;src:url("./assets/fraunces.woff2") format("woff2");font-weight:750;font-display:swap}
+
+
+textarea{width:100%;min-height:40px;max-height:110px;padding:8px 11px;border:1px solid #ded3d9;border-radius:9px;background:#fffdfd;font:inherit;font-size:.9rem;line-height:1.4;color:inherit;resize:vertical}
+textarea:focus-visible{outline:3px solid #973473;outline-offset:2px}
+.upload-stickers{display:flex;align-items:center;gap:7px;margin-top:7px;font-size:.72rem;color:var(--muted)}
+.upload-stickers button{flex:none}
+.stage.drag-over{outline:2px dashed #ae397f;outline-offset:-5px}
+.element-controls{display:grid;grid-template-columns:minmax(0,1.15fr) repeat(2,minmax(0,1fr));gap:10px;align-items:center;margin-top:8px;padding:7px 9px;border:1px solid #eee3e9;background:#fffafa;border-radius:9px}
+.element-controls select{min-height:31px;font-size:.8rem;padding:4px 19px 4px 6px;background-position:calc(100% - 13px) 13px,calc(100% - 8px) 13px}
+.element-controls label{font-size:.79rem}
+.sticker-handle.is-active{border:1px dashed #9c2f73}

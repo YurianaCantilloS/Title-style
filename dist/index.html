@@ -7,9 +7,10 @@
   <meta name="description" content="Crea títulos y precios para video y descarga tu diseño como PNG transparente.">
   <title>Title-style · Títulos para video</title>
   <link rel="icon" type="image/png" sizes="64x64" href="./favicon.png">
-  <link rel="stylesheet" href="./styles.css?v=7">
-  <script src="./stickers.js?v=7" defer></script>
-  <script src="./studio.js?v=7" defer></script>
+  <link rel="stylesheet" href="./styles.css?v=8">
+  <script src="./stickers.js?v=8" defer></script>
+  <script src="./local-images.js?v=8" defer></script>
+  <script src="./studio.js?v=8" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -40,17 +41,17 @@
         <form id="editor-form">
           <div class="field">
             <label for="primary-input" id="primary-label">Título</label>
-            <input id="primary-input" maxlength="70" required value="Looks" autocomplete="off">
+            <textarea id="primary-input" rows="1" maxlength="70" required autocomplete="off">Looks</textarea>
           </div>
           <div class="field" id="secondary-field">
             <label for="secondary-input"><span id="secondary-label">Texto de apoyo</span><span class="optional">Opcional</span></label>
-            <input id="secondary-input" maxlength="85" value="que sí repetiría" autocomplete="off">
+            <textarea id="secondary-input" rows="1" maxlength="85" autocomplete="off">que sí repetiría</textarea>
           </div>
           <details id="caption-field" class="caption-field">
             <summary>Añadir línea final</summary>
             <div class="field">
               <label for="caption-input">Línea final</label>
-              <input id="caption-input" maxlength="65" placeholder="Ej. subtítulos que te siguen" autocomplete="off">
+              <textarea id="caption-input" rows="1" maxlength="65" placeholder="Ej. subtítulos que te siguen" autocomplete="off"></textarea>
             </div>
           </details>
           <div class="form-divider"></div>
@@ -64,6 +65,11 @@
               <div class="sticker-actions" role="group" aria-label="Modo de decoración">
                 <button class="sticker-mode" type="button" id="stickers-auto" aria-pressed="true">Automático</button>
                 <button class="sticker-mode" type="button" id="stickers-none" aria-pressed="false">Quitar todos</button>
+              </div>
+              <div class="upload-stickers">
+                <button type="button" class="sticker-mode" id="upload-button">Cargar imágenes</button>
+                <input id="upload-files" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" multiple hidden>
+                <span>Puedes pegar una imagen o soltarla en la vista previa.</span>
               </div>
               <p class="sticker-help" id="sticker-help">Elige hasta 12 elementos.</p>
               <div id="sticker-list" class="sticker-list" role="group" aria-label="Galería de elementos" aria-describedby="sticker-help"></div>
@@ -105,7 +111,9 @@
           <summary>Espaciado y borde</summary>
           <div class="letter-control-grid">
             <div class="adjustment"><label for="word-gap">Entre palabras <output id="word-gap-value" for="word-gap">0</output></label><input id="word-gap" type="range" min="-75" max="100" step="5" value="0"></div>
-            <div class="adjustment" id="line-gap-field"><label for="line-gap">Entre líneas <output id="line-gap-value" for="line-gap">0</output></label><input id="line-gap" type="range" min="-100" max="100" step="5" value="0"></div>
+            <div class="adjustment" id="line-gap-field"><label for="line-gap">Entre título y apoyo <output id="line-gap-value" for="line-gap">0</output></label><input id="line-gap" type="range" min="-100" max="100" step="5" value="0"></div>
+            <div class="adjustment"><label for="tracking">Entre letras <output id="tracking-value" for="tracking">0</output></label><input id="tracking" type="range" min="-40" max="75" step="5" value="0"></div>
+            <div class="adjustment" id="leading-field"><label for="leading">Interlineado <output id="leading-value" for="leading">100%</output></label><input id="leading" type="range" min="60" max="170" step="5" value="100"></div>
             <div class="adjustment"><label for="outline-width">Grosor del borde <output id="outline-width-value" for="outline-width">Del estilo</output></label><input id="outline-width" type="range" min="-1" max="24" value="-1"></div>
             <div class="outline-color-field"><label for="outline-mode">Color del borde</label><select id="outline-mode"><option value="style">Del estilo</option><option value="dark">Oscuro</option><option value="light">Claro</option><option value="custom">Personalizado</option></select><input id="outline-color" type="color" value="#33252f" aria-label="Color personalizado del borde" hidden></div>
           </div>
@@ -115,6 +123,11 @@
             <canvas id="preview-canvas" role="img" aria-label="Diseño seleccionado"></canvas>
             <div id="sticker-handles" class="sticker-handles" role="group" aria-label="Posición de los elementos"></div>
           </div>
+        </div>
+        <div id="element-controls" class="element-controls" hidden>
+          <div><label for="active-element">Elemento</label><select id="active-element"></select></div>
+          <div class="adjustment"><label for="element-size">Tamaño <output id="element-size-value" for="element-size">100%</output></label><input id="element-size" type="range" min="25" max="300" step="5" value="100"></div>
+          <div class="adjustment"><label for="element-angle">Giro <output id="element-angle-value" for="element-angle">0°</output></label><input id="element-angle" type="range" min="-180" max="180" step="5" value="0"></div>
         </div>
         <p id="move-help" class="move-help" hidden>Arrastra un elemento o selecciónalo y muévelo con las flechas del teclado.</p>
         <div class="preview-footer">

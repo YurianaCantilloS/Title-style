@@ -6,6 +6,14 @@ Generador de títulos y precios para video. Combina tipografías, paletas y deta
 - **Precios:** escribe el importe en un solo campo.
 - **Más combinaciones:** recorre las variantes y elige una para editarla o exportarla.
 
+## Vista previa
+
+![Title-style — Editor de títulos para video con datos de ejemplo](vista-previa.svg)
+
+Vista ilustrada del software basada en su interfaz, con datos de ejemplo.
+
+[Ver proyecto en línea](https://title-style.vercel.app)
+
 ## Abrir en local
 
 Desde la raíz del repositorio, ejecuta `python3 -m http.server 8765 --directory dist` y abre <http://localhost:8765>. El sitio es estático y no requiere instalar dependencias. Los textos y la exportación se procesan en el navegador.

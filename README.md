@@ -8,9 +8,9 @@ Generador de títulos y precios para video. Combina tipografías, paletas y deta
 
 ## Vista previa
 
-![Title-style — Editor de títulos para video con datos de ejemplo](vista-previa.svg)
+![Editor de Title-style con el panel de texto y la vista previa](vista-real.png)
 
-Vista ilustrada del software basada en su interfaz, con datos de ejemplo.
+Captura de la interfaz en ejecución con datos de demostración.
 
 [Ver proyecto en línea](https://title-style.vercel.app)
 
